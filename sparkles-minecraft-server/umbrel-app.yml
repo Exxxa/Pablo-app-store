@@ -4,17 +4,23 @@ name: Minecraft Java Server
 tagline: Host your own Minecraft Java Edition server with a web control panel
 icon: https://raw.githubusercontent.com/Exxxa/Pablo-app-store/master/sparkles-minecraft-server/icon.jpg
 category: Gaming
-version: "1.8.0"
+version: "1.9.0"
 port: 25566
 description: >-
   A full-featured Minecraft Java Edition server powered by itzg/minecraft-server,
   with a built-in web-based control panel.
 
 
-  Manage your server from the browser: start, stop, and restart the server,
-  edit server.properties (MOTD, gamemode, difficulty, max players, whitelist,
-  PvP, online mode), manage the player whitelist, and stream live console logs
-  in real time.
+  Manage your server from the browser: start, stop and restart it safely (the
+  world is saved and the shutdown is verified), pick the server type (Vanilla,
+  Paper, Purpur, Fabric, Forge, NeoForge, Modrinth modpacks) and the exact
+  Minecraft version, upload mods, import and back up worlds, manage the
+  whitelist, operators and bans, and follow the live console.
+
+
+  The Minecraft and mod-loader versions are pinned: power cuts, reboots and app
+  updates never move your world to a newer version. Upgrades happen only when
+  you confirm them, after an automatic backup.
 
 
   The Minecraft server is exposed on port 25565 so players can connect directly
@@ -32,8 +38,24 @@ gallery:
   - https://raw.githubusercontent.com/Exxxa/Pablo-app-store/master/sparkles-minecraft-server/Minecraft_background_2.jpg
   - https://raw.githubusercontent.com/Exxxa/Pablo-app-store/master/sparkles-minecraft-server/Minecraft_background_3.jpg
 releaseNotes: >-
-  Initial release with full server control panel, settings editor, whitelist
-  manager, and live console log streaming.
+  Version safety: the Minecraft version and the Fabric/Forge/NeoForge loader are
+  pinned to what your world was saved with, so restarts, power cuts and app
+  updates can no longer upgrade it. "Latest" is never used for an existing world;
+  upgrades require confirmation and make a backup first; downgrades are blocked.
+  The server keeps using the newest itzg/minecraft-server image (newest Java),
+  so you can move to any Minecraft version whenever you choose to.
+
+
+  Safe stops: Stop saves the world, waits for Minecraft to shut down cleanly,
+  confirms it in the log, and removes the leftover session.lock. File
+  permissions on worlds are repaired automatically.
+
+
+  Rebuilt control panel: live status and progress, a console that reconnects on
+  its own, safer backups and restores (streamed, with a safety backup first),
+  world import that never overwrites, whitelist/op/ban changes that apply
+  immediately, a daily restart in your own time zone, and accessible dialogs,
+  switches and notifications.
 dependencies: []
 path: ""
 defaultUsername: ""

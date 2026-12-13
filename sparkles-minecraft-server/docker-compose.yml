@@ -1,5 +1,10 @@
 version: "3.7"
 
+# This file is the only definition of the containers: the control panel never re-creates them.
+# How the server boots (type, Minecraft version, mod-loader version, memory, world) lives in
+# ${APP_DATA_DIR}/minecraft/mc.env, written by the panel and read by the minecraft service at
+# EVERY start — Umbrel start/update/restart and Docker's own restart after a power cut alike.
+
 services:
 
   app_proxy:
@@ -7,25 +12,80 @@ services:
       APP_HOST: sparkles-minecraft-server_ui_1
       APP_PORT: 25566
 
+  # One-shot check before every start of the app: pins mc.env to the versions the world needs
+  # (never LATEST, never older than the world) and gives root-owned files back to Minecraft.
+  mc-init:
+    image: exxxa/sparkles-minecraft-server-ui:latest
+    container_name: sparkles-minecraft-server_init_1
+    command: ["node", "server/preflight.js"]
+    restart: "no"
+    environment:
+      DATA_DIR: /minecraft-data
+    volumes:
+      - ${APP_DATA_DIR}/minecraft:/minecraft-data
+
   minecraft:
+    # :latest on purpose: the newest Java, so any Minecraft version can be picked in the panel.
+    # The Minecraft and loader versions come from mc.env, so a newer image never changes them.
+    # Images are only downloaded by an app update (restarts and reboots reuse the installed one).
     image: itzg/minecraft-server:latest
     container_name: sparkles-minecraft-server_minecraft_1
     restart: unless-stopped
-    # Give Minecraft time to save the world on host reboot / Docker shutdown
-    # (itzg forwards SIGTERM -> save + stop). Without this, Docker SIGKILLs at ~10s.
-    stop_grace_period: 120s
+    # Stopping saves the world; the image waits up to STOP_DURATION for that, and Docker must
+    # wait longer before it would force-kill the server.
+    stop_grace_period: 150s
+    depends_on:
+      mc-init:
+        condition: service_completed_successfully
     environment:
       EULA: "TRUE"
       ENABLE_RCON: "true"
-      RCON_PASSWORD: "sparkles_mc_rcon"
-    # Game config (VERSION / TYPE / MEMORY / mods / ...) is written by the UI to
-    # mc.env so the user's chosen version survives reboots and the server never
-    # boots on LATEST (which would irreversibly upgrade the world). These keys are
-    # intentionally NOT in `environment:` above, because environment overrides
-    # env_file. required:false keeps first boot working before mc.env exists.
-    env_file:
-      - path: ${APP_DATA_DIR}/minecraft/mc.env
-        required: false
+      RCON_PASSWORD: "${APP_PASSWORD}"
+      STOP_DURATION: "120"
+    # Launcher: reads mc.env as data (allow-listed keys only), refuses LATEST/SNAPSHOT while a
+    # world exists (that would upgrade it), then runs the image's own entrypoint.
+    # Reference copy with comments: minecraft-server-ui/dev/launcher.sh ($ doubled here).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        envfile=/data/mc.env
+        cr=$$(printf '\r')
+        load() {
+          [ -f "$$envfile" ] || return 0
+          while IFS= read -r line || [ -n "$$line" ]; do
+            line=$${line%"$$cr"}
+            case "$$line" in '' | '#'*) continue ;; esac
+            line=$${line#export }
+            key=$${line%%=*}
+            [ "$$key" = "$$line" ] && continue
+            val=$${line#*=}
+            case "$$val" in
+              \"*\") val=$${val#\"}; val=$${val%\"} ;;
+              \'*\') val=$${val#\'}; val=$${val%\'} ;;
+            esac
+            case "$$key" in
+              TYPE | VERSION | MEMORY | INIT_MEMORY | MAX_MEMORY | LEVEL | USE_AIKAR_FLAGS | FABRIC_LOADER_VERSION | FABRIC_LAUNCHER_VERSION | FORGE_VERSION | NEOFORGE_VERSION | MODRINTH_MODPACK | MODRINTH_VERSION | MODRINTH_LOADER | MODRINTH_MODPACK_VERSION_TYPE | MODRINTH_DEFAULT_VERSION_TYPE)
+                export "$$key=$$val"
+                ;;
+            esac
+          done <"$$envfile"
+        }
+        floating() {
+          case "$${VERSION:-LATEST}" in LATEST | latest | Latest | SNAPSHOT | snapshot | Snapshot) return 0 ;; esac
+          return 1
+        }
+        load
+        trap 'exit 0' TERM INT
+        while floating && [ -f "/data/$${LEVEL:-world}/level.dat" ]; do
+          echo "[launcher] Waiting: VERSION=$${VERSION:-LATEST} would upgrade the world '$${LEVEL:-world}' to the newest Minecraft. Pick a version in the control panel."
+          sleep 10 &
+          wait $$! || true
+          load
+        done
+        trap - TERM INT
+        echo "[launcher] Starting Minecraft $${VERSION:-LATEST} ($${TYPE:-VANILLA}) with world '$${LEVEL:-world}'"
+        exec /image/scripts/start
     ports:
       - "25565:25565"
     volumes:
@@ -35,13 +95,16 @@ services:
     image: exxxa/sparkles-minecraft-server-ui:latest
     container_name: sparkles-minecraft-server_ui_1
     restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      mc-init:
+        condition: service_completed_successfully
     environment:
       MINECRAFT_CONTAINER: sparkles-minecraft-server_minecraft_1
       DATA_DIR: /minecraft-data
       PORT: 25566
-      RCON_PASSWORD: "sparkles_mc_rcon"
+      RCON_PASSWORD: "${APP_PASSWORD}"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run/docker.sock:/var/run/docker.sock
       - ${APP_DATA_DIR}/minecraft:/minecraft-data
-    depends_on:
-      - minecraft
