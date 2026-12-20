@@ -11,8 +11,19 @@ services:
     container_name: sparkles-recipe-website_app_1
     restart: unless-stopped
     stop_grace_period: 1m
-    ports:
-      - "2383:2382"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - SETGID
+      - SETUID
+    mem_limit: 2g
+    pids_limit: 512
     volumes:
       - "${APP_DATA_DIR}/data:/app/data"
       - "${APP_DATA_DIR}/uploads:/app/uploads"
